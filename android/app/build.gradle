@@ -1,0 +1,48 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.levshft.app'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.levshft.app'
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName '0.1.0'
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            // يوقَّع بمفتاح التطوير حتى يمكن تثبيته مباشرة؛ استبدله بمفتاحك قبل النشر في المتجر
+            signingConfig signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    lint {
+        checkReleaseBuilds false
+        abortOnError false
+    }
+
+    // نماذج التحكم باليد كبيرة؛ تُخزَّن بلا ضغط لتُحمَّل أسرع
+    androidResources {
+        noCompress += ['wasm', 'tflite', 'data', 'binarypb', 'woff2']
+    }
+}
+
+// ── الواجهة (مجلد web في المستودع) تُنسخ داخل الـ APK في كل بناء ──
+def webOut = layout.buildDirectory.dir('generated/webassets')
+tasks.register('copyWeb', Copy) {
+    from(rootProject.file('../web'))
+    into(webOut.map { it.dir('www') })
+}
+android.sourceSets.main.assets.srcDir(webOut)
+preBuild.dependsOn('copyWeb')

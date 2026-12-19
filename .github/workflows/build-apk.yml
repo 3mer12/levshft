@@ -1,0 +1,50 @@
+name: بناء APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      # نفس مفتاح التوقيع في كل بناء، حتى تُثبَّت التحديثات فوق النسخة القديمة
+      - uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: levshft-debug-keystore
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+
+      - name: Build
+        working-directory: android
+        run: gradle assembleRelease --no-daemon
+
+      - name: Rename
+        run: cp android/app/build/outputs/apk/release/app-release.apk levshft.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: levshft-apk
+          path: levshft.apk
+
+      # رابط تنزيل مباشر من الهاتف: صفحة Releases → latest
+      - name: Publish to release "latest"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest levshft.apk --title "levshft (آخر نسخة)" --notes "بُني تلقائيًا من آخر تعديل. نزّل levshft.apk على هاتف أندرويد وثبّته." --latest

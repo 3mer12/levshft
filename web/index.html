@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#07070c">
+<title>levshft</title>
+<link rel="stylesheet" href="css/style.css">
+<script type="importmap">{ "imports": { "three": "./lib/three.module.min.js" } }</script>
+</head>
+<body>
+<div id="lobby">
+  <header class="brand">
+    <div class="logo">lev<span>shft</span></div>
+    <p class="slogan">اترك واقعك وانتقل إلى آخر</p>
+  </header>
+
+  <section class="card">
+    <h2>١. اختر نظارتك</h2>
+    <div class="headsets" id="headsets">
+      <button class="hs" data-id="shinecon_open"><b>VR Shinecon</b><small>مفتوحة الأمام · الأنسب للواقع المختلط</small></button>
+      <button class="hs" data-id="shinecon_audio"><b>VR Shinecon بسماعات</b><small>مغلقة · الأنسب للسينما</small></button>
+      <button class="hs" data-id="vrbox"><b>VR Box</b><small>الأكثر انتشارًا · للاستخدام العام</small></button>
+      <button class="hs disabled" data-id="vrbox_mini" disabled><b>VR Box mini</b><small>غير مدعومة: صغيرة على التطبيق ومعظم الهواتف</small></button>
+    </div>
+    <div class="lens" id="lensBox" hidden>
+      <p class="note">نظارة VR Box تأتي بنوعين من العدسات. <b>اللاكروية</b> حادة حتى الأطراف، و<b>الكروية</b> حادة في المركز فقط، لذلك نصحّح الصورة بحسب نوعها.</p>
+      <div class="seg">
+        <button data-lens="aspheric" class="on">لاكروية</button>
+        <button data-lens="spherical">كروية</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>٢. مكتبتك</h2>
+    <p class="muted">أضف فيديوهات أو صورًا من هاتفك لتعرضها على الشاشات، أو صورة 360 لتكون عالمًا يحيط بك.</p>
+    <div class="row">
+      <label class="btn ghost">+ فيديو أو صورة<input type="file" id="addMedia" accept="video/*,image/*" multiple hidden></label>
+      <label class="btn ghost">+ صورة أو فيديو 360<input type="file" id="add360" accept="video/*,image/*" hidden></label>
+    </div>
+    <ul class="lib" id="libList"></ul>
+  </section>
+
+  <section class="card">
+    <h2>٣. التحكم</h2>
+    <label class="tog"><input type="checkbox" id="optHands" checked><span>التحكم باليد بالقرص (يستخدم الكاميرا الخلفية)</span></label>
+    <label class="tog"><input type="checkbox" id="optPass" checked><span>رؤية الغرفة عبر الكاميرا (الواقع المختلط)</span></label>
+    <p class="muted">إن لم تتوفر الكاميرا: انظر إلى الزر ثم المس الشاشة أو اضغط زر النظارة.</p>
+  </section>
+
+  <section class="card warn">
+    <h2>قبل أن تبدأ</h2>
+    <p>النظارات المغلقة تحجب الغرفة عنك، فاجلس في مكان آمن خالٍ من العوائق. خذ استراحة كل ٣٠ دقيقة، وسننبّهك. إذا شعرت بدوار أو سخن الهاتف فأوقف التجربة.</p>
+  </section>
+
+  <button id="enterBtn" class="btn primary big">ادخل</button>
+  <p class="muted center" id="status"></p>
+</div>
+
+<div id="xr" hidden>
+  <div id="countdown"><p>ضع الهاتف في النظارة</p><b id="cdNum">٣</b></div>
+</div>
+
+<script src="lib/mediapipe/hands.js"></script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
