@@ -18,7 +18,7 @@ export class Camera {
     try {
       this.stream = await navigator.mediaDevices.getUserMedia({
         audio: false,
-        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } },
+        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } },
       });
       this.video.srcObject = this.stream;
       await this.video.play();
@@ -114,7 +114,7 @@ export class Passthrough {
     this.mesh.position.set(0, 0, -this.dist);
     head.add(this.mesh);
     // tiny canvas for scene statistics (auto levels)
-    this.stat = document.createElement('canvas'); this.stat.width = 48; this.stat.height = 27;
+    this.stat = document.createElement('canvas'); this.stat.width = 32; this.stat.height = 18;
     this.sctx = this.stat.getContext('2d', { willReadFrequently: true });
     this._lastStat = 0;
   }
@@ -124,8 +124,8 @@ export class Passthrough {
 
   _analyse() {
     const v = this.cam.video; if (v.readyState < 2) return;
-    this.sctx.drawImage(v, 0, 0, 48, 27);
-    const d = this.sctx.getImageData(0, 0, 48, 27).data, hist = new Uint32Array(64);
+    this.sctx.drawImage(v, 0, 0, 32, 18);
+    const d = this.sctx.getImageData(0, 0, 32, 18).data, hist = new Uint32Array(64);
     let n = 0, sum = 0;
     for (let i = 0; i < d.length; i += 4) { const l = (0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]) / 255; hist[Math.min(63, (l * 64) | 0)]++; n++; sum += l; }
     const pct = (p) => { let acc = 0; for (let i = 0; i < 64; i++) { acc += hist[i]; if (acc >= p * n) return i / 63; } return 1; };
@@ -133,7 +133,7 @@ export class Passthrough {
     const mean = THREE.MathUtils.clamp((sum / n - black) / (white - black), 0.02, 0.98);
     // choose gamma so the average brightness lands near mid-grey: dark rooms get lifted
     const gamma = THREE.MathUtils.clamp(Math.log(0.46) / Math.log(mean), 0.45, 1.25);
-    const L = this._levels, s = 0.25;
+    const L = this._levels, s = 0.45;
     L.black += (black - L.black) * s; L.white += (white - L.white) * s; L.gamma += (gamma - L.gamma) * s;
     this.sceneLuma = sum / n;
   }
@@ -143,7 +143,7 @@ export class Passthrough {
     const w = 2 * this.dist * Math.tan(CAM_HFOV / 2) * this.zoom;
     this.mesh.scale.set(w, w / this.cam.aspect, 1);
     const u = this.mat.uniforms, e = this.enh, now = performance.now();
-    if (this.mesh.visible && e.on && e.auto && now - this._lastStat > 250) { this._lastStat = now; this._analyse(); }
+    if (this.mesh.visible && e.on && e.auto && now - this._lastStat > 900) { this._lastStat = now; this._analyse(); }
     const vw = this.cam.video.videoWidth || 1280, vh = this.cam.video.videoHeight || 720;
     u.texel.value.set(1 / vw, 1 / vh);
     u.light.value = this.light; u.enhance.value = e.on ? 1 : 0;

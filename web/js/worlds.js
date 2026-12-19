@@ -208,7 +208,19 @@ export const WORLD_LIST = [
 ];
 
 export class Worlds {
-  constructor(scene) { this.scene = scene; this.current = null; this.cache = {}; }
+  constructor(scene, renderer) { this.scene = scene; this.renderer = renderer; this.current = null; this.cache = {}; }
+
+  // render the procedural sky once into a cube map: same look, a fraction of the per-frame GPU cost
+  _bake(w) {
+    if (w.bg !== undefined || !this.renderer) return;
+    const sky = w.group.children.find(o => o.isMesh && o.renderOrder === -50 && o.material.uniforms && o.material.uniforms.t);
+    if (!sky) { w.bg = null; return; }
+    const rt = new THREE.WebGLCubeRenderTarget(1024, { colorSpace: THREE.SRGBColorSpace, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+    const cc = new THREE.CubeCamera(1, 2000, rt), tmp = new THREE.Scene();
+    sky.material.uniforms.t.value = 3.0;
+    tmp.add(sky); cc.update(this.renderer, tmp); w.group.add(sky);
+    sky.visible = false; w.bg = rt.texture;
+  }
 
   show(id, item) {
     this.hide();
@@ -217,7 +229,8 @@ export class Worlds {
     else if (id === 'lounge') w = this.cache.lounge || (this.cache.lounge = lounge());
     else { w = this.cache[id] || (this.cache[id] = WORLD_LIST.find(x => x.id === id).make()); }
     this.current = w; this.currentId = id;
-    this.scene.add(w.group); this.scene.fog = w.fog || null;
+    this._bake(w);
+    this.scene.add(w.group); this.scene.fog = w.fog || null; this.scene.background = w.bg || null;
     return w;
   }
 
@@ -225,7 +238,7 @@ export class Worlds {
     if (!this.current) return;
     this.current.group.removeFromParent();
     if (this.current.dispose) this.current.dispose();
-    this.current = null; this.currentId = null; this.scene.fog = null;
+    this.current = null; this.currentId = null; this.scene.fog = null; this.scene.background = null;
   }
 
   update(t) { if (this.current) this.current.update(t); }

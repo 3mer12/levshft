@@ -17,7 +17,7 @@ class DemoSource {
     this.v = variant; this.kind = 'demo'; this.name = variant ? 'عرض تجريبي: الأمواج' : 'عرض تجريبي: المدار';
     this.canvas = document.createElement('canvas'); this.canvas.width = 1280; this.canvas.height = 720;
     this.ctx = this.canvas.getContext('2d'); this.t0 = performance.now(); this.paused = false; this.pt = 0;
-    this.tex = new THREE.CanvasTexture(this.canvas); this.tex.colorSpace = THREE.SRGBColorSpace;
+    this.tex = new THREE.CanvasTexture(this.canvas); this.tex.colorSpace = THREE.SRGBColorSpace; this.tex.anisotropy = 8;
     this.aspect = 16 / 9; this.duration = 120; this.tone = null; this.chain = null;
   }
   attach(chain) { this.chain = chain; this.tone = demoTone(chain.gain, this.v ? 196 : 262); }
@@ -28,6 +28,8 @@ class DemoSource {
   draw(dt) {
     if (this.paused) return;
     this.pt = (this.pt + dt) % this.duration;
+    // redraw at 30 fps: a full-HD canvas upload every frame is wasted work
+    this._acc = (this._acc || 0) + dt; if (this._acc < 1 / 30) return; this._acc = 0;
     const c = this.ctx, t = this.pt, W = 1280, H = 720;
     const g = c.createLinearGradient(0, 0, W, H);
     if (this.v) { g.addColorStop(0, '#04263a'); g.addColorStop(1, '#0a5a6b'); } else { g.addColorStop(0, '#160b33'); g.addColorStop(1, '#3a1466'); }
@@ -61,14 +63,14 @@ class MediaSource {
       const v = this.el = document.createElement('video');
       v.src = item.url; v.loop = true; v.playsInline = true; v.crossOrigin = 'anonymous'; v.setAttribute('playsinline', '');
       v.addEventListener('loadedmetadata', () => { if (v.videoWidth) this.aspect = v.videoWidth / v.videoHeight; });
-      this.tex = new THREE.VideoTexture(v);
+      this.tex = new THREE.VideoTexture(v); this.tex.generateMipmaps = false; this.tex.minFilter = THREE.LinearFilter;
     } else {
       const img = this.el = new Image();
       this.tex = new THREE.Texture(img);
       img.onload = () => { this.aspect = img.naturalWidth / img.naturalHeight; this.tex.needsUpdate = true; };
       img.src = item.url;
     }
-    this.tex.colorSpace = THREE.SRGBColorSpace;
+    this.tex.colorSpace = THREE.SRGBColorSpace; this.tex.anisotropy = 8;
   }
   attach(chain) {
     if (this.kind !== 'video') return;
@@ -130,7 +132,7 @@ export class Screen {
     this.controls = this._makeControls();
     this.group.add(this.controls.mesh);
     this.showControls = true; this.hovered = 0; this.drag = null; this._amb = new THREE.Color(0, 0, 0);
-    this.ambCanvas = document.createElement('canvas'); this.ambCanvas.width = this.ambCanvas.height = 6;
+    this.ambCanvas = document.createElement('canvas'); this.ambCanvas.width = this.ambCanvas.height = 4;
     this.ambCtx = this.ambCanvas.getContext('2d', { willReadFrequently: true }); this._ambT = 0;
     this.setSource(source);
     this.layout();
@@ -272,18 +274,18 @@ export class Screen {
     if (this.showControls) {
       const pl = this.controls; pl.set('play', { icon: s.paused ? '▶' : '❚❚' });
       if (isFinite(s.duration) && s.duration > 0 && !(pl.active && pl.active.id === 'seek')) { const v = s.currentTime / s.duration; if (Math.abs(v - pl.get('seek').value) > 0.002) pl.set('seek', { value: v }); }
-      if ((performance.now() | 0) % 500 < 20) pl.dirty = true;
+      const sec = (s.currentTime | 0); if (sec !== this._lastSec) { this._lastSec = sec; pl.dirty = true; }
       pl.update();
     }
     // ambient light: average colour of the picture spills around the screen
     const now = performance.now();
-    if (this.ambient && now - this._ambT > 180) {
+    if (this.ambient && now - this._ambT > 450) {
       this._ambT = now;
       try {
         const el = s.kind === 'demo' ? s.canvas : s.el;
         if (el && (s.kind !== 'video' || el.readyState >= 2)) {
-          this.ambCtx.drawImage(el, 0, 0, 6, 6);
-          const d = this.ambCtx.getImageData(0, 0, 6, 6).data; let r = 0, g = 0, b = 0;
+          this.ambCtx.drawImage(el, 0, 0, 4, 4);
+          const d = this.ambCtx.getImageData(0, 0, 4, 4).data; let r = 0, g = 0, b = 0;
           for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2]; }
           const n = d.length / 4 * 255; this._ambTarget = new THREE.Color(r / n, g / n, b / n);
         }

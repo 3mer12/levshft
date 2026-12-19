@@ -33,6 +33,7 @@ export class HeadTracker {
 
   // drag fallback (used when no sensor is reporting, e.g. desktop preview)
   dragBy(dx, dy) {
+    if (this.hasSensor) { this.yawOffset += dx * 0.005; return; } // phone mode: finger turns, gyro still tracks
     this.manual.yaw -= dx * 0.005;
     this.manual.pitch = THREE.MathUtils.clamp(this.manual.pitch - dy * 0.005, -1.4, 1.4);
   }
@@ -59,7 +60,8 @@ export class HeadTracker {
     const rec = new THREE.Quaternion().setFromAxisAngle(yAxis, this.yawOffset);
     const target = rec.multiply(this.raw);
     // light smoothing to hide sensor jitter without adding noticeable lag
-    if (this.smoothed.angleTo(target) > 0.6) this.smoothed.copy(target); else this.smoothed.slerp(target, 0.65);
+    const ang = this.smoothed.angleTo(target);
+    if (ang > 0.02 || ang === 0) this.smoothed.copy(target); else this.smoothed.slerp(target, 0.35 + ang * 30);
     this.head.quaternion.copy(this.smoothed);
   }
 }

@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { StereoRenderer, HEADSETS } from './stereo.js';
 import { HeadTracker } from './head.js';
-import { Camera, Passthrough } from './camera.js';
+import { Camera, Passthrough, CAM_HFOV } from './camera.js';
 import { HandTracker } from './hands.js';
 import { Input } from './input.js';
 import { Panel, Toast, C, text } from './ui.js';
@@ -17,19 +17,30 @@ const store = { get(k, d) { try { const v = localStorage.getItem('lev.' + k); re
 
 // ───────────── lobby ─────────────
 const settings = {
+  view: store.get('view', 'headset'),
   headset: store.get('headset', 'vrbox'), lens: store.get('lens', 'aspheric'),
   hands: store.get('hands', true), pass: store.get('pass', true),
-  ipd: store.get('ipd', 63), quality: store.get('quality', 1), distortion: store.get('distortion', true), fov: store.get('fov', 0),
+  ipd: store.get('ipd', 63), quality: store.get('quality2', 1.35), distortion: store.get('distortion', true), fov: store.get('fov', 0),
   roomLight: store.get('roomLight', 0.75), zoom: store.get('zoom', 1.15),
-  enh: store.get('enh', { on: true, auto: true, exposure: 1.0, contrast: 1.08, saturation: 1.12, sharpen: 0.6, denoise: 0.5 }),
+  enh: store.get('enh2', { on: true, auto: true, exposure: 1.0, contrast: 1.08, saturation: 1.1, sharpen: 0.5, denoise: 0.35 }),
 };
-const save = () => { for (const k of Object.keys(settings)) store.set(k, settings[k]); };
+const save = () => { for (const k of Object.keys(settings)) store.set(k === 'quality' ? 'quality2' : k === 'enh' ? 'enh2' : k, settings[k]); };
 const library = [];
 
 function profileId() { return settings.headset === 'vrbox' ? (settings.lens === 'spherical' ? 'vrbox_spherical' : 'vrbox_aspheric') : settings.headset; }
 
+const PHONE = () => settings.view === 'phone' || params.has('mono');
+
 function renderLobby() {
-  document.querySelectorAll('.hs').forEach(b => b.classList.toggle('on', b.dataset.id === settings.headset));
+  const ph = settings.view === 'phone';
+  document.querySelectorAll('[data-view]').forEach(b => b.classList.toggle('on', b.dataset.view === settings.view));
+  $('#hsCard').hidden = ph; $('#handsRow').hidden = ph; $('#warnCard').hidden = ph;
+  $('#viewNote').textContent = ph
+    ? 'حرّك الهاتف لترى حولك، أو اسحب بإصبعك. المس لتختار، واسحب الشاشة لتحريكها، وباعد بين إصبعين لتكبيرها.'
+    : 'ضع الهاتف في نظارة VR. تتحكم بيدك أمام الكاميرا، أو بالنظر ثم لمس الشاشة.';
+  $('#ctlNote').textContent = ph ? 'مع رؤية الغرفة ترى الشاشات معلّقة في غرفتك عبر الكاميرا.' : 'إن لم تتوفر الكاميرا: انظر إلى الزر ثم المس الشاشة أو اضغط زر النظارة.';
+  document.querySelectorAll('[data-view]').forEach(b => b.onclick = () => { settings.view = b.dataset.view; save(); renderLobby(); });
+document.querySelectorAll('.hs').forEach(b => b.classList.toggle('on', b.dataset.id === settings.headset));
   $('#lensBox').hidden = settings.headset !== 'vrbox';
   document.querySelectorAll('[data-lens]').forEach(b => b.classList.toggle('on', b.dataset.lens === settings.lens));
   $('#optHands').checked = settings.hands; $('#optPass').checked = settings.pass;
@@ -54,6 +65,7 @@ function addFiles(files, is360 = false) {
   renderLobby(); return out;
 }
 
+document.querySelectorAll('[data-view]').forEach(b => b.onclick = () => { settings.view = b.dataset.view; save(); renderLobby(); });
 document.querySelectorAll('.hs').forEach(b => b.onclick = () => { if (b.disabled) return; settings.headset = b.dataset.id; save(); renderLobby(); });
 document.querySelectorAll('[data-lens]').forEach(b => b.onclick = () => { settings.lens = b.dataset.lens; save(); renderLobby(); });
 $('#optHands').onchange = (e) => { settings.hands = e.target.checked; save(); };
@@ -76,23 +88,25 @@ class App {
   constructor() {
     const canvas = document.createElement('canvas');
     $('#xr').appendChild(canvas);
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2.5));
     this.renderer.setSize(window.innerWidth, window.innerHeight, false);
     this.renderer.setClearColor(0x000000, 1);
     this.scene = new THREE.Scene();
     this.head = new THREE.Object3D(); this.scene.add(this.head);
     this.stereo = new StereoRenderer(this.renderer);
-    this.stereo.mono = params.has('mono');
+    this.stereo.mono = PHONE();
     this.tracker = new HeadTracker(this.head);
     this.cam = new Camera();
     this.pt = new Passthrough(this.cam, this.head);
     this.hands = new HandTracker(this.cam, this.pt);
     this.input = new Input({ scene: this.scene, head: this.head, canvas, handTracker: this.hands, headTracker: this.tracker });
     this.input.mono = this.stereo.mono; this.input.camera = this.stereo.left;
+    this.fovScale = 1;
+    this.input.onZoom = (v) => { if (v == null) return this.fovScale; this.fovScale = Math.min(1.6, Math.max(0.45, v)); };
     this.toast = new Toast(this.head);
     this.cinema = new Cinema({ scene: this.scene, library, pickFile, toast: this.toast });
-    this.worlds = new Worlds(this.scene);
+    this.worlds = new Worlds(this.scene, this.renderer);
     this.game = new Game({ scene: this.scene, head: this.head, toast: this.toast });
     this.game.onExit = () => this.openHome();
     this.mode = null; this.menus = new THREE.Group(); this.scene.add(this.menus);
@@ -105,11 +119,13 @@ class App {
   }
 
   applySettings() {
+    this.phone = PHONE();
+    this.stereo.mono = this.phone; this.input.mono = this.phone;
     const p = { ...HEADSETS[profileId()] };
     if (settings.fov) p.fov = settings.fov;
     this.stereo.ipd = settings.ipd / 1000; this.stereo.quality = settings.quality; this.stereo.distortion = settings.distortion;
     this.stereo.setProfile(p);
-    this.pt.light = settings.roomLight; this.pt.zoom = settings.zoom; Object.assign(this.pt.enh, settings.enh);
+    this.pt.light = settings.roomLight; this.pt.zoom = this.phone ? 1 : settings.zoom; Object.assign(this.pt.enh, settings.enh);
   }
 
   async start() {
@@ -121,18 +137,23 @@ class App {
     try { window.LevshftNative?.lockOrientation(true); } catch (_) {}
     try { this.wake = await navigator.wakeLock?.request('screen'); } catch (_) {}
     this.renderer.setSize(window.innerWidth, window.innerHeight, false); this.stereo.resize();
-    const needCam = settings.pass || settings.hands;
+    const useHands = settings.hands && !this.phone;
+    const needCam = settings.pass || useHands;
     const camP = needCam ? this.cam.start() : Promise.resolve(false);
     await document.fonts.ready;
     this.renderer.setAnimationLoop(() => this.frame());
     // countdown while the phone goes into the headset
-    const cd = $('#countdown'); cd.classList.remove('gone');
-    for (const n of ['٣', '٢', '١']) { $('#cdNum').textContent = n; await new Promise(r => setTimeout(r, params.has('fast') ? 30 : 1000)); }
+    const cd = $('#countdown');
+    if (!this.phone) {
+      cd.classList.remove('gone');
+      for (const n of ['٣', '٢', '١']) { $('#cdNum').textContent = n; await new Promise(r => setTimeout(r, params.has('fast') ? 30 : 1000)); }
+    }
     cd.classList.add('gone');
     const camOk = await camP;
     if (needCam && !camOk) this.toast.show('تعذّر تشغيل الكاميرا · التحكم بالنظر واللمس', 4000);
-    if (camOk && settings.hands) this.hands.start().then(ok => { if (ok) this.toast.show('التحكم باليد جاهز · اقرص للاختيار', 3000); else this.toast.show('تعذّر تشغيل التحكم باليد', 3000); });
-    setTimeout(() => { if (!this.tracker.hasSensor && !this.stereo.mono) this.toast.show('لا يوجد مستشعر حركة · اسحب لتدوير المنظر', 3500); }, 1500);
+    if (this.phone) this.toast.show(this.tracker.hasSensor ? 'حرّك الهاتف لترى حولك · المس لتختار' : 'اسحب لتدوير المنظر · المس لتختار', 3500);
+    if (camOk && useHands) this.hands.start().then(ok => { if (ok) this.toast.show('التحكم باليد جاهز · اقرص للاختيار', 3000); else this.toast.show('تعذّر تشغيل التحكم باليد', 3000); });
+    setTimeout(() => { if (!this.tracker.hasSensor && !this.phone) this.toast.show('لا يوجد مستشعر حركة · اسحب لتدوير المنظر', 3500); }, 1500);
     this.tracker.recenter();
     this.setMode('cinema');
     if (!this.cinema.screens.length) this.cinema.add(library.find(i => !i.is360) || null, this.tracker.yaw());
@@ -178,6 +199,7 @@ class App {
   // ── panels ──
   placeInFront(mesh, dist = 2.2, pitch = 0) {
     const yaw = this.tracker.yaw();
+    if (this.phone) { const f = new THREE.Vector3(0, 0, -1).applyQuaternion(this.head.quaternion); pitch += THREE.MathUtils.clamp(Math.asin(f.y), -0.9, 0.9); }
     mesh.position.set(Math.sin(-yaw) * Math.cos(pitch) * dist, Math.sin(pitch) * dist, -Math.cos(yaw) * Math.cos(pitch) * dist);
     mesh.lookAt(0, 0, 0);
   }
@@ -198,6 +220,15 @@ class App {
   }
 
   updateDock() {
+    if (this.phone) {
+      if (this.dock.mesh.parent !== this.head) this.head.add(this.dock.mesh);
+      const d = 1.3, halfH = d * Math.tan(THREE.MathUtils.degToRad(this.stereo.monoFov) / 2), halfW = halfH * window.innerWidth / window.innerHeight;
+      const sc = Math.min(1, halfW * 1.0);
+      this.dock.mesh.scale.setScalar(sc); this.dock.mesh.quaternion.identity();
+      this.dock.mesh.position.set(0, -halfH + 0.085 * sc + 0.02, -d);
+      this.dock.update(); return;
+    }
+    if (this.dock.mesh.parent !== this.scene) { this.scene.add(this.dock.mesh); this.dock.mesh.scale.setScalar(1); }
     // the dock waits below your line of sight and lazily follows when you turn
     const yaw = this.tracker.yaw();
     let dy = yaw - this.dockYaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
@@ -258,7 +289,7 @@ class App {
     p.slider('fov', 40, 260, 700, 110, 'زاوية الرؤية', settings.fov || HEADSETS[profileId()].fov, (v) => { settings.fov = Math.round(v); S(); }, { min: 70, max: 115, fmt: (v) => arNum(Math.round(v)) + '°' });
     p.slider('zoom', 760, 380, 700, 110, 'حجم صورة الغرفة', settings.zoom, (v) => { settings.zoom = v; S(); }, { min: 0.7, max: 1.6, fmt: (v) => arNum(Math.round(v * 100)) + '٪' });
     p.button('dist', 1110, 505, 350, 70, 'تصحيح العدسة', () => { settings.distortion = !settings.distortion; p.set('dist', { on: settings.distortion }); S(); }, { size: 26, on: settings.distortion });
-    const q = [[0.7, 'جودة خفيفة'], [1, 'جودة متوسطة'], [1.3, 'جودة عالية']];
+    const q = [[0.85, 'جودة خفيفة'], [1.1, 'جودة متوسطة'], [1.35, 'جودة عالية']];
     q.forEach(([v, l], i) => p.button('q' + i, 750 - i * 360, 505, 350, 70, l, () => { settings.quality = v; S(); q.forEach((_, j) => p.set('q' + j, { on: j === i })); }, { size: 26, on: settings.quality === v }));
     p.slider('roomS', 40, 380, 700, 110, 'إضاءة الغرفة', settings.roomLight, (v) => { settings.roomLight = v; this.pt.light = v; this.dock.set('room', { value: v }); save(); }, { color: '#ffd166' });
     // camera enhancement
@@ -267,7 +298,7 @@ class App {
     p.button('auto', 750, 620, 350, 80, 'إضاءة تلقائية', () => { e.auto = !e.auto; p.set('auto', { on: e.auto }); S(); }, { size: 26, on: e.auto });
     p.button('torch', 390, 620, 350, 80, this.cam.hasTorch ? 'فلاش الكاميرا' : 'الفلاش غير متاح', async () => { await this.cam.setTorch(!this.cam.torch); p.set('torch', { on: this.cam.torch }); }, { size: 26, disabled: !this.cam.hasTorch });
     p.button('reset', 40, 620, 340, 80, 'القيم الافتراضية', () => {
-      Object.assign(e, { on: true, auto: true, exposure: 1.0, contrast: 1.08, saturation: 1.12, sharpen: 0.6, denoise: 0.5 }); S();
+      Object.assign(e, { on: true, auto: true, exposure: 1.0, contrast: 1.08, saturation: 1.1, sharpen: 0.5, denoise: 0.35 }); S();
       for (const [k, v] of [['sharp', e.sharpen], ['noise', e.denoise], ['con', e.contrast], ['sat', e.saturation], ['exp', e.exposure]]) p.set(k, { value: v });
       p.set('enh', { on: true }); p.set('auto', { on: true });
     }, { size: 26 });
@@ -284,8 +315,14 @@ class App {
   back() { if (this.openPanel) { this.closeMenus(); return true; } if (this.cinema.picker) { this.cinema.closePicker(); return true; } this.exit(); return true; }
 
   frame() {
-    const dt = Math.min(0.05, this.clock.getDelta()); this.t += dt;
+    const rawDt = this.clock.getDelta(), dt = Math.min(0.05, rawDt); this.t += dt;
+    if (!this.phone) this.stereo.adapt(rawDt * 1000);
     this.tracker.update();
+    if (this.phone) {
+      const asp = window.innerWidth / window.innerHeight, tw = Math.tan(CAM_HFOV / 2), th = tw / this.cam.aspect;
+      const tY = (this.pt.visible ? Math.min(th, tw / asp) : Math.tan(THREE.MathUtils.degToRad(30))) * this.fovScale;
+      this.stereo.monoFov = THREE.MathUtils.radToDeg(2 * Math.atan(tY));
+    }
     this.pt.update();
     this.input.update();
     this.cinema.update(dt);
@@ -301,7 +338,8 @@ class App {
     const now = performance.now();
     if (now - this.fpsT > 1000) {
       this.fps = this.frames; this.frames = 0; this.fpsT = now;
-      if (this.fps < 35 && settings.quality > 0.7) { if (++this.fpsLow > 6) { settings.quality = 0.7; save(); this.applySettings(); this.toast.show('خفّضنا الجودة لتخفيف الحرارة والتقطّع', 3500); this.fpsLow = 0; } } else this.fpsLow = 0;
+      // sustained very low frame rate even at reduced resolution → likely heat; warn once
+      if (this.fps < 30 && this.stereo.dyn <= 0.6) { if (++this.fpsLow === 8) this.toast.show('الهاتف يعمل بجهد عالٍ · جرّب «جودة خفيفة» من الإعدادات', 4000); } else this.fpsLow = 0;
     }
     if (now - this.startedAt > this.nextBreak) { this.nextBreak += 30 * 60 * 1000; this.toast.show('مرّت ٣٠ دقيقة · خذ استراحة قصيرة', 6000); }
   }

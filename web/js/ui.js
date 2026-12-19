@@ -20,7 +20,7 @@ export class Panel {
     this.canvas = document.createElement('canvas'); this.canvas.width = w; this.canvas.height = h;
     this.ctx = this.canvas.getContext('2d');
     this.tex = new THREE.CanvasTexture(this.canvas); this.tex.colorSpace = THREE.SRGBColorSpace;
-    this.tex.anisotropy = 4; this.tex.minFilter = THREE.LinearMipmapLinearFilter;
+    this.tex.anisotropy = 8; this.tex.minFilter = THREE.LinearMipmapLinearFilter;
     this.mat = new THREE.MeshBasicMaterial({ map: this.tex, transparent: true, toneMapped: false, side: THREE.DoubleSide });
     this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, width * h / w), this.mat);
     this.mesh.userData.interactive = this;

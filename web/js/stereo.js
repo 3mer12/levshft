@@ -35,11 +35,13 @@ export class StereoRenderer {
     this.left = new THREE.PerspectiveCamera(90, 1, 0.05, 2000);
     this.right = new THREE.PerspectiveCamera(90, 1, 0.05, 2000);
     this.ipd = 0.063;          // metres, eye separation for rendering
-    this.quality = 1.0;        // render-target scale
+    this.quality = 1.3;        // max render-target scale (user setting)
+    this.dyn = 1.0;            // dynamic factor 0.55..1, lowered automatically when frames are slow
     this.distortion = true;
     this.profile = HEADSETS.vrbox_aspheric;
-    this.mono = false;         // single full view (desktop preview)
-    const mk = () => new THREE.WebGLRenderTarget(4, 4, { samples: 0, colorSpace: THREE.SRGBColorSpace });
+    this.mono = false;         // single full view (phone mode / preview)
+    this.monoFov = 75;         // vertical FOV in mono
+    const mk = () => new THREE.WebGLRenderTarget(4, 4, { samples: 4, colorSpace: THREE.SRGBColorSpace, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false });
     this.rtL = mk(); this.rtR = mk();
     this.mat = new THREE.ShaderMaterial({
       uniforms: { tEye: { value: null }, lensCenter: { value: new THREE.Vector2() }, aspect: { value: 1 }, k1: { value: 0 }, k2: { value: 0 }, fit: { value: 1 }, enabled: { value: 1 } },
@@ -53,10 +55,26 @@ export class StereoRenderer {
 
   setProfile(p) { this.profile = p; this.resize(); }
 
+  // called once per frame with the frame time; nudges resolution to hold a smooth frame rate
+  adapt(ms) {
+    this._acc = (this._acc || 0) + ms; this._n = (this._n || 0) + 1;
+    const now = performance.now();
+    if (!this._t) this._t = now;
+    if (now - this._t < 1500) return;
+    const avg = this._acc / this._n; this._acc = 0; this._n = 0; this._t = now;
+    let d = this.dyn;
+    if (avg > 19.5) d = Math.max(0.55, d - (avg > 28 ? 0.15 : 0.08));   // under ~50 fps → lower
+    else if (avg < 15.5) d = Math.min(1, d + 0.05);                      // comfortably 60 → raise
+    if (d !== this.dyn) { this.dyn = d; this.resize(); }
+  }
+
   resize() {
     const w = window.innerWidth, h = window.innerHeight, pr = this.r.getPixelRatio();
-    const ew = Math.max(4, Math.round((w / 2) * pr * this.quality)), eh = Math.max(4, Math.round(h * pr * this.quality));
-    this.rtL.setSize(ew, eh); this.rtR.setSize(ew, eh);
+    // eye buffers are sized in physical pixels; the lens magnifies the centre, so >1 keeps it sharp
+    const k = this.quality * this.dyn, cap = 2048 / Math.max(w / 2 * pr, h * pr);
+    const sc = Math.min(k, Math.max(cap, 0.5));
+    const ew = Math.max(4, Math.round((w / 2) * pr * sc)), eh = Math.max(4, Math.round(h * pr * sc));
+    if (ew !== this.rtL.width || eh !== this.rtL.height) { this.rtL.setSize(ew, eh); this.rtR.setSize(ew, eh); }
     const aspect = (w / 2) / h;
     for (const c of [this.left, this.right]) { c.fov = this.profile.fov; c.aspect = aspect; c.updateProjectionMatrix(); }
     // lens centre offset inside each half, in half-viewport NDC
@@ -70,7 +88,7 @@ export class StereoRenderer {
     const r = this.r, w = window.innerWidth, h = window.innerHeight;
     head.updateMatrixWorld();
     if (this.mono) {
-      const c = this.left; c.aspect = w / h; c.fov = 75; c.updateProjectionMatrix();
+      const c = this.left; c.aspect = w / h; c.fov = this.monoFov; c.updateProjectionMatrix();
       head.matrixWorld.decompose(c.position, c.quaternion, c.scale);
       r.setRenderTarget(null); r.setViewport(0, 0, w, h); r.setScissorTest(false); r.render(scene, c);
       return;

@@ -41,10 +41,18 @@ export class HandTracker {
     while (this.running) {
       const t = performance.now();
       if (this.cam.ready && this.cam.video.readyState >= 2) {
-        try { await this.mp.send({ image: this.cam.video }); } catch (e) { console.warn(e); }
+        // small frame: hand landmarks don't need 1080p, and it keeps the main thread free
+        const v = this.cam.video, W = 480, H = Math.round(W / this.cam.aspect);
+        if (!this.small) { this.small = document.createElement('canvas'); this.sctx = this.small.getContext('2d'); }
+        if (this.small.width !== W || this.small.height !== H) { this.small.width = W; this.small.height = H; }
+        this.sctx.drawImage(v, 0, 0, W, H);
+        try { await this.mp.send({ image: this.small }); } catch (e) { console.warn(e); }
       }
       const dt = performance.now() - t;
-      await new Promise(r => setTimeout(r, Math.max(5, 40 - dt)));
+      // fast while a hand is visible, slow scan otherwise
+      const anyHand = this.hands.some(h => h.present);
+      const period = anyHand ? 45 : 130;
+      await new Promise(r => setTimeout(r, Math.max(8, period - dt)));
     }
   }
 

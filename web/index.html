@@ -16,7 +16,16 @@
   </header>
 
   <section class="card">
-    <h2>١. اختر نظارتك</h2>
+    <h2>كيف تريد الاستخدام؟</h2>
+    <div class="seg" id="viewSeg">
+      <button data-view="headset">مع نظارة</button>
+      <button data-view="phone">بدون نظارة</button>
+    </div>
+    <p class="muted" id="viewNote"></p>
+  </section>
+
+  <section class="card" id="hsCard">
+    <h2>اختر نظارتك</h2>
     <div class="headsets" id="headsets">
       <button class="hs" data-id="shinecon_open"><b>VR Shinecon</b><small>مفتوحة الأمام · الأنسب للواقع المختلط</small></button>
       <button class="hs" data-id="shinecon_audio"><b>VR Shinecon بسماعات</b><small>مغلقة · الأنسب للسينما</small></button>
@@ -33,7 +42,7 @@
   </section>
 
   <section class="card">
-    <h2>٢. مكتبتك</h2>
+    <h2>مكتبتك</h2>
     <p class="muted">أضف فيديوهات أو صورًا من هاتفك لتعرضها على الشاشات، أو صورة 360 لتكون عالمًا يحيط بك.</p>
     <div class="row">
       <label class="btn ghost">+ فيديو أو صورة<input type="file" id="addMedia" accept="video/*,image/*" multiple hidden></label>
@@ -43,13 +52,13 @@
   </section>
 
   <section class="card">
-    <h2>٣. التحكم</h2>
-    <label class="tog"><input type="checkbox" id="optHands" checked><span>التحكم باليد بالقرص (يستخدم الكاميرا الخلفية)</span></label>
+    <h2>التحكم</h2>
+    <label class="tog" id="handsRow"><input type="checkbox" id="optHands" checked><span>التحكم باليد بالقرص (يستخدم الكاميرا الخلفية)</span></label>
     <label class="tog"><input type="checkbox" id="optPass" checked><span>رؤية الغرفة عبر الكاميرا (الواقع المختلط)</span></label>
-    <p class="muted">إن لم تتوفر الكاميرا: انظر إلى الزر ثم المس الشاشة أو اضغط زر النظارة.</p>
+    <p class="muted" id="ctlNote">إن لم تتوفر الكاميرا: انظر إلى الزر ثم المس الشاشة أو اضغط زر النظارة.</p>
   </section>
 
-  <section class="card warn">
+  <section class="card warn" id="warnCard">
     <h2>قبل أن تبدأ</h2>
     <p>النظارات المغلقة تحجب الغرفة عنك، فاجلس في مكان آمن خالٍ من العوائق. خذ استراحة كل ٣٠ دقيقة، وسننبّهك. إذا شعرت بدوار أو سخن الهاتف فأوقف التجربة.</p>
   </section>

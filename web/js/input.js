@@ -30,10 +30,15 @@ export class Input {
 
   _bind() {
     const c = this.canvas;
+    this.touches = new Map(); this.primaryId = null; this.pinch = null;
     c.addEventListener('pointerdown', (e) => {
+      this.touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (this.touches.size === 2 && this.mono) { this._pinchStart(); return; }
+      if (this.touches.size > 1) return;
+      this.primaryId = e.pointerId;
       this._mouse(e);
       if (this.mono) {
-        // in preview, decide on press whether this is UI interaction or a view drag
+        // decide on press whether this is UI interaction or turning the view
         this._updateGaze();
         const t = this._pick(this.gaze);
         if (!t) { this.dragView = { x: e.clientX, y: e.clientY }; return; }
@@ -41,13 +46,42 @@ export class Input {
       this.touchDown = true;
     });
     window.addEventListener('pointermove', (e) => {
+      if (this.touches.has(e.pointerId)) this.touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (this.pinch) { this._pinchMove(); return; }
+      if (this.primaryId !== null && e.pointerId !== this.primaryId) return;
       this._mouse(e);
       if (this.dragView) { this.headTracker.dragBy(e.clientX - this.dragView.x, e.clientY - this.dragView.y); this.dragView = { x: e.clientX, y: e.clientY }; }
     });
-    window.addEventListener('pointerup', () => { this.touchDown = false; this.dragView = null; });
-    window.addEventListener('pointercancel', () => { this.touchDown = false; this.dragView = null; });
+    const end = (e) => {
+      this.touches.delete(e.pointerId);
+      if (this.pinch && this.touches.size < 2) { this.pinch = null; this.dragView = null; }
+      if (e.pointerId === this.primaryId || this.touches.size === 0) { this.touchDown = false; this.dragView = null; this.primaryId = null; }
+    };
+    window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', end);
     window.addEventListener('keydown', (e) => { if (e.code === 'Space' || e.code === 'Enter') this.touchDown = true; });
     window.addEventListener('keyup', (e) => { if (e.code === 'Space' || e.code === 'Enter') this.touchDown = false; });
+  }
+
+  _fingerDist() { const [a, b] = [...this.touches.values()]; return Math.hypot(a.x - b.x, a.y - b.y) || 1; }
+
+  // two fingers: resize the screen being held / under the fingers, otherwise zoom the view
+  _pinchStart() {
+    this.dragView = null;
+    let target = this.gaze.captured;
+    if (!(target && target.layout && target.width !== undefined)) {
+      const [a, b] = [...this.touches.values()];
+      this.mouse.set(((a.x + b.x) / 2 / window.innerWidth) * 2 - 1, -((a.y + b.y) / 2 / window.innerHeight) * 2 + 1);
+      this._updateGaze(); const t = this._pick(this.gaze);
+      target = t && t.layout && t.width !== undefined ? t : null;
+    }
+    this.pinch = { d0: this._fingerDist(), target, w0: target ? target.width : 0, fov0: this.onZoom ? this.onZoom(null) : 0 };
+  }
+
+  _pinchMove() {
+    const p = this.pinch, r = this._fingerDist() / p.d0;
+    if (p.target) { p.target.width = Math.min(30, Math.max(0.4, p.w0 * r)); p.target.layout(); }
+    else if (this.onZoom) this.onZoom(p.fov0 / r);
   }
 
   _mouse(e) { this.mouse.set((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1); }
